@@ -1,0 +1,2593 @@
+}
+  popClip() {
+    libmupdf._wasm_pop_clip(this.pointer);
+  }
+  beginMask(area, luminosity, colorspace, color) {
+    checkRect(area);
+    checkType(colorspace, ColorSpace);
+    checkColor(color);
+    libmupdf._wasm_begin_mask(this.pointer, RECT(area), luminosity, colorspace.pointer, COLOR(color));
+  }
+  endMask() {
+    libmupdf._wasm_end_mask(this.pointer);
+  }
+  beginGroup(area, colorspace, isolated, knockout, blendmode, alpha) {
+    checkRect(area);
+    checkType(colorspace, ColorSpace);
+    let blendmode_ix = ENUM(blendmode, _Device.BLEND_MODES);
+    libmupdf._wasm_begin_group(this.pointer, RECT(area), colorspace.pointer, isolated, knockout, blendmode_ix, alpha);
+  }
+  endGroup() {
+    libmupdf._wasm_end_group(this.pointer);
+  }
+  beginTile(area, view, xstep, ystep, ctm, id, doc_id) {
+    checkRect(area);
+    checkRect(view);
+    checkMatrix(ctm);
+    return libmupdf._wasm_begin_tile(this.pointer, RECT(area), RECT2(view), xstep, ystep, MATRIX(ctm), id, doc_id);
+  }
+  endTile() {
+    libmupdf._wasm_end_tile(this.pointer);
+  }
+  beginLayer(name) {
+    libmupdf._wasm_begin_layer(this.pointer, STRING(name));
+  }
+  endLayer() {
+    libmupdf._wasm_end_layer(this.pointer);
+  }
+  close() {
+    libmupdf._wasm_close_device(this.pointer);
+  }
+};
+Device._drop = libmupdf._wasm_drop_device;
+Device.BLEND_MODES = [
+  "Normal",
+  "Multiply",
+  "Screen",
+  "Overlay",
+  "Darken",
+  "Lighten",
+  "ColorDodge",
+  "ColorBurn",
+  "HardLight",
+  "SoftLight",
+  "Difference",
+  "Exclusion",
+  "Hue",
+  "Saturation",
+  "Color",
+  "Luminosity"
+];
+Device.BLEND_NORMAL = "Normal";
+Device.BLEND_MULTIPLY = "Multiply";
+Device.BLEND_SCREEN = "Screen";
+Device.BLEND_OVERLAY = "Overlay";
+Device.BLEND_DARKEN = "Darken";
+Device.BLEND_LIGHTEN = "Lighten";
+Device.BLEND_COLOR_DODGE = "ColorDodge";
+Device.BLEND_COLOR_BURN = "ColorBurn";
+Device.BLEND_HARD_LIGHT = "HardLight";
+Device.BLEND_SOFT_LIGHT = "SoftLight";
+Device.BLEND_DIFFERENCE = "Difference";
+Device.BLEND_EXCLUSION = "Exclusion";
+Device.BLEND_HUE = "Hue";
+Device.BLEND_SATURATION = "Saturation";
+Device.BLEND_COLOR = "Color";
+Device.BLEND_LUMINOSITY = "Luminosity";
+var DocumentWriter = class extends Userdata {
+  constructor(buffer, format, options) {
+    options = ensureOptions(options);
+    super(libmupdf._wasm_new_document_writer_with_buffer(BUFFER(buffer), STRING(format), STRING2(options)));
+  }
+  beginPage(mediabox) {
+    checkRect(mediabox);
+    return new Device(libmupdf._wasm_keep_device(libmupdf._wasm_begin_page(this.pointer, RECT(mediabox))));
+  }
+  endPage() {
+    libmupdf._wasm_end_page(this.pointer);
+  }
+  close() {
+    libmupdf._wasm_close_document_writer(this.pointer);
+  }
+};
+DocumentWriter._drop = libmupdf._wasm_drop_document_writer;
+var LinkDestination = class {
+  constructor(chapter = 0, page = 0, type = "Fit", x = NaN, y = NaN, width = NaN, height = NaN, zoom = NaN) {
+    this.chapter = chapter;
+    this.page = page;
+    this.type = type;
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+    this.zoom = zoom;
+  }
+};
+LinkDestination.LINK_DEST = [
+  "Fit",
+  "FitB",
+  "FitH",
+  "FitBH",
+  "FitV",
+  "FitBV",
+  "FitR",
+  "XYZ"
+];
+LinkDestination.FIT = "Fit";
+LinkDestination.FIT_B = "FitB";
+LinkDestination.FIT_H = "FitH";
+LinkDestination.FIT_BH = "FitBH";
+LinkDestination.FIT_V = "FitV";
+LinkDestination.FIT_BV = "FitBV";
+LinkDestination.FIT_R = "FitR";
+LinkDestination.XYZ = "XYZ";
+var Document = class _Document extends Userdata {
+  static openDocument(from, magic) {
+    let pointer = 0;
+    let free_from = false;
+    if (typeof from === "string") {
+      magic = from;
+      if (node_fs)
+        from = node_fs.readFileSync(from);
+      else
+        throw new Error("missing 'fs' module");
+    } else {
+      if (typeof magic === "undefined")
+        magic = "application/pdf";
+    }
+    checkType(magic, "string");
+    if (from instanceof ArrayBuffer || from instanceof Uint8Array) {
+      from = new Buffer2(from);
+      free_from = true;
+    }
+    if (from instanceof Buffer2)
+      pointer = libmupdf._wasm_open_document_with_buffer(STRING(magic), from.pointer);
+    else if (from instanceof Stream)
+      pointer = libmupdf._wasm_open_document_with_stream(STRING(magic), from.pointer);
+    else
+      throw new Error("not a Buffer or Stream");
+    if (free_from) {
+      from.destroy();
+    }
+    let pdf = libmupdf._wasm_pdf_document_from_fz_document(pointer);
+    if (pdf)
+      return new PDFDocument(pdf);
+    return new _Document(pointer);
+  }
+  formatLinkURI(dest) {
+    return fromStringFree(libmupdf._wasm_format_link_uri(this.pointer, dest.chapter | 0, dest.page | 0, ENUM(dest.type, LinkDestination.LINK_DEST), +dest.x, +dest.y, +dest.width, +dest.height, +dest.zoom));
+  }
+  asPDF() {
+    if (this instanceof PDFDocument)
+      return this;
+    return null;
+  }
+  isPDF() {
+    return this instanceof PDFDocument;
+  }
+  needsPassword() {
+    return !!libmupdf._wasm_needs_password(this.pointer);
+  }
+  authenticatePassword(password) {
+    return libmupdf._wasm_authenticate_password(this.pointer, STRING(password));
+  }
+  hasPermission(perm) {
+    let perm_ix = typeof perm === "number" ? perm : _Document.PERMISSION[perm];
+    return !!libmupdf._wasm_has_permission(this.pointer, perm_ix);
+  }
+  getMetaData(key) {
+    let value = libmupdf._wasm_lookup_metadata(this.pointer, STRING(key));
+    if (value)
+      return fromString(value);
+    return void 0;
+  }
+  setMetaData(key, value) {
+    libmupdf._wasm_set_metadata(this.pointer, STRING(key), STRING2(value));
+  }
+  countPages() {
+    return libmupdf._wasm_count_pages(this.pointer);
+  }
+  isReflowable() {
+    libmupdf._wasm_is_document_reflowable(this.pointer);
+  }
+  style(publisherCSS, userCSS) {
+    checkType(publisherCSS, "boolean");
+    checkType(userCSS, "string");
+    libmupdf._wasm_style_document(this.pointer, publisherCSS, STRING(userCSS));
+  }
+  layout(w, h, em) {
+    libmupdf._wasm_layout_document(this.pointer, w, h, em);
+  }
+  loadPage(index) {
+    let fz_ptr = libmupdf._wasm_load_page(this.pointer, index);
+    if (this instanceof PDFDocument) {
+      let pdf_ptr = libmupdf._wasm_pdf_page_from_fz_page(fz_ptr);
+      if (pdf_ptr)
+        return new PDFPage(this, pdf_ptr);
+    }
+    return new Page(fz_ptr);
+  }
+  loadOutline() {
+    let doc2 = this.pointer;
+    function to_outline(outline) {
+      let result = [];
+      while (outline) {
+        let title = libmupdf._wasm_outline_get_title(outline);
+        let uri = libmupdf._wasm_outline_get_uri(outline);
+        let open = libmupdf._wasm_outline_get_is_open(outline);
+        let item = {
+          title: title ? fromString(title) : void 0,
+          uri: uri ? fromString(uri) : void 0,
+          open: !!open
+        };
+        let page = libmupdf._wasm_outline_get_page(doc2, outline);
+        if (page >= 0)
+          item.page = page;
+        let down = libmupdf._wasm_outline_get_down(outline);
+        if (down)
+          item.down = to_outline(down);
+        result.push(item);
+        outline = libmupdf._wasm_outline_get_next(outline);
+      }
+      return result;
+    }
+    let root = libmupdf._wasm_load_outline(doc2);
+    if (root)
+      return to_outline(root);
+    return null;
+  }
+  resolveLink(link) {
+    if (link instanceof Link)
+      return libmupdf._wasm_resolve_link(this.pointer, libmupdf._wasm_link_get_uri(link.pointer));
+    return libmupdf._wasm_resolve_link(this.pointer, STRING(link));
+  }
+  resolveLinkDestination(link) {
+    let dest;
+    if (link instanceof Link)
+      dest = libmupdf._wasm_resolve_link_dest(this.pointer, libmupdf._wasm_link_get_uri(link.pointer));
+    else
+      dest = libmupdf._wasm_resolve_link_dest(this.pointer, STRING(link));
+    return {
+      type: LinkDestination.LINK_DEST[libmupdf._wasm_link_dest_get_type(dest)],
+      chapter: libmupdf._wasm_link_dest_get_chapter(dest),
+      page: libmupdf._wasm_link_dest_get_page(dest),
+      x: libmupdf._wasm_link_dest_get_x(dest),
+      y: libmupdf._wasm_link_dest_get_y(dest),
+      width: libmupdf._wasm_link_dest_get_w(dest),
+      height: libmupdf._wasm_link_dest_get_h(dest),
+      zoom: libmupdf._wasm_link_dest_get_zoom(dest)
+    };
+  }
+  outlineIterator() {
+    return new OutlineIterator(libmupdf._wasm_new_outline_iterator(this.pointer));
+  }
+};
+Document._drop = libmupdf._wasm_drop_document;
+Document.META_FORMAT = "format";
+Document.META_ENCRYPTION = "encryption";
+Document.META_INFO_AUTHOR = "info:Author";
+Document.META_INFO_TITLE = "info:Title";
+Document.META_INFO_SUBJECT = "info:Subject";
+Document.META_INFO_KEYWORDS = "info:Keywords";
+Document.META_INFO_CREATOR = "info:Creator";
+Document.META_INFO_PRODUCER = "info:Producer";
+Document.META_INFO_CREATIONDATE = "info:CreationDate";
+Document.META_INFO_MODIFICATIONDATE = "info:ModDate";
+Document.PERMISSION_PRINT = "print";
+Document.PERMISSION_COPY = "copy";
+Document.PERMISSION_EDIT = "eedit";
+Document.PERMISSION_ANNOTATE = "annotate";
+Document.PERMISSION_FORM = "form";
+Document.PERMISSION_ACCESSIBILITY = "accessibility";
+Document.PERMISSION_ASSEMBLE = "assemble";
+Document.PERMISSION_PRINT_HQ = "print-hq";
+Document.PERMISSION = {
+  "print": "p".charCodeAt(0),
+  "copy": "c".charCodeAt(0),
+  "edit": "e".charCodeAt(0),
+  "annotate": "n".charCodeAt(0),
+  "form": "f".charCodeAt(0),
+  "accessibility": "y".charCodeAt(0),
+  "assemble": "a".charCodeAt(0),
+  "print-hq": "h".charCodeAt(0)
+};
+var OutlineIterator = class extends Userdata {
+  item() {
+    let item = libmupdf._wasm_outline_iterator_item(this.pointer);
+    if (item) {
+      let title_ptr = libmupdf._wasm_outline_item_get_title(item);
+      let uri_ptr = libmupdf._wasm_outline_item_get_uri(item);
+      let is_open = libmupdf._wasm_outline_item_get_is_open(item);
+      return {
+        title: title_ptr ? fromString(title_ptr) : void 0,
+        uri: uri_ptr ? fromString(uri_ptr) : void 0,
+        open: !!is_open
+      };
+    }
+    return null;
+  }
+  next() {
+    return libmupdf._wasm_outline_iterator_next(this.pointer);
+  }
+  prev() {
+    return libmupdf._wasm_outline_iterator_prev(this.pointer);
+  }
+  up() {
+    return libmupdf._wasm_outline_iterator_up(this.pointer);
+  }
+  down() {
+    return libmupdf._wasm_outline_iterator_down(this.pointer);
+  }
+  delete() {
+    return libmupdf._wasm_outline_iterator_delete(this.pointer);
+  }
+  insert(item) {
+    return libmupdf._wasm_outline_iterator_insert(this.pointer, STRING_OPT(item.title), STRING2_OPT(item.uri), item.open);
+  }
+  update(item) {
+    libmupdf._wasm_outline_iterator_update(this.pointer, STRING_OPT(item.title), STRING2_OPT(item.uri), item.open);
+  }
+};
+OutlineIterator._drop = libmupdf._wasm_drop_outline_iterator;
+OutlineIterator.ITERATOR_DID_NOT_MOVE = -1;
+OutlineIterator.ITERATOR_AT_ITEM = 0;
+OutlineIterator.ITERATOR_AT_EMPTY = 1;
+OutlineIterator.FLAG_BOLD = 1;
+OutlineIterator.FLAG_ITALIC = 2;
+var Link = class extends Userdata {
+  getBounds() {
+    return fromRect(libmupdf._wasm_link_get_rect(this.pointer));
+  }
+  setBounds(rect) {
+    checkRect(rect);
+    libmupdf._wasm_link_set_rect(this.pointer, RECT(rect));
+  }
+  getURI() {
+    return fromString(libmupdf._wasm_link_get_uri(this.pointer));
+  }
+  setURI(uri) {
+    checkType(uri, "string");
+    libmupdf._wasm_link_set_uri(this.pointer, STRING(uri));
+  }
+  isExternal() {
+    return /^\w[\w+-.]*:/.test(this.getURI());
+  }
+};
+Link._drop = libmupdf._wasm_drop_link;
+var Page = class _Page extends Userdata {
+  isPDF() {
+    return this instanceof PDFPage;
+  }
+  getBounds(box = "CropBox") {
+    let box_ix = ENUM(box, _Page.BOXES);
+    return fromRect(libmupdf._wasm_bound_page(this.pointer, box_ix));
+  }
+  getLabel() {
+    return fromString(libmupdf._wasm_page_label(this.pointer));
+  }
+  run(device, matrix) {
+    checkType(device, Device);
+    checkMatrix(matrix);
+    libmupdf._wasm_run_page(this.pointer, device.pointer, MATRIX(matrix));
+  }
+  runPageContents(device, matrix) {
+    checkType(device, Device);
+    checkMatrix(matrix);
+    libmupdf._wasm_run_page_contents(this.pointer, device.pointer, MATRIX(matrix));
+  }
+  runPageAnnots(device, matrix) {
+    checkType(device, Device);
+    checkMatrix(matrix);
+    libmupdf._wasm_run_page_annots(this.pointer, device.pointer, MATRIX(matrix));
+  }
+  runPageWidgets(device, matrix) {
+    checkType(device, Device);
+    checkMatrix(matrix);
+    libmupdf._wasm_run_page_widgets(this.pointer, device.pointer, MATRIX(matrix));
+  }
+  toPixmap(matrix, colorspace, alpha = false, showExtras = true) {
+    checkType(colorspace, ColorSpace);
+    checkMatrix(matrix);
+    let result;
+    if (showExtras)
+      result = libmupdf._wasm_new_pixmap_from_page(this.pointer, MATRIX(matrix), colorspace.pointer, alpha);
+    else
+      result = libmupdf._wasm_new_pixmap_from_page_contents(this.pointer, MATRIX(matrix), colorspace.pointer, alpha);
+    return new Pixmap(result);
+  }
+  toDisplayList(showExtras = true) {
+    let result;
+    if (showExtras)
+      result = libmupdf._wasm_new_display_list_from_page(this.pointer);
+    else
+      result = libmupdf._wasm_new_display_list_from_page_contents(this.pointer);
+    return new DisplayList(result);
+  }
+  toStructuredText(options) {
+    options = ensureOptions(options);
+    return new StructuredText(libmupdf._wasm_new_stext_page_from_page(this.pointer, STRING(options)));
+  }
+  getLinks() {
+    let links = [];
+    let link = libmupdf._wasm_load_links(this.pointer);
+    while (link) {
+      links.push(new Link(libmupdf._wasm_keep_link(link)));
+      link = libmupdf._wasm_link_get_next(link);
+    }
+    return links;
+  }
+  createLink(bbox, uri) {
+    checkRect(bbox);
+    return new Link(libmupdf._wasm_create_link(this.pointer, RECT(bbox), STRING(uri)));
+  }
+  deleteLink(link) {
+    checkType(link, Link);
+    libmupdf._wasm_delete_link(this.pointer, link.pointer);
+  }
+  search(needle, options) {
+    return runSearch(libmupdf._wasm_search_page, this.pointer, needle, options);
+  }
+};
+Page._drop = libmupdf._wasm_drop_page;
+Page.BOXES = [
+  "MediaBox",
+  "CropBox",
+  "BleedBox",
+  "TrimBox",
+  "ArtBox"
+];
+Page.MEDIA_BOX = "MediaBox";
+Page.CROP_BOX = "CropBox";
+Page.BLEED_BOX = "BleedBox";
+Page.TRIM_BOX = "TrimBox";
+Page.ART_BOX = "ArtBox";
+var PDFDocument = class _PDFDocument extends Document {
+  constructor(arg1) {
+    if (typeof arg1 === "undefined")
+      super(libmupdf._wasm_pdf_create_document());
+    else if (typeof arg1 === "number")
+      super(arg1);
+    else if (arg1 instanceof _PDFDocument) {
+      super(arg1.pointer);
+      libmupdf._wasm_keep_document(this.pointer);
+    } else {
+      let doc2 = Document.openDocument(arg1, "application/pdf");
+      if (doc2 instanceof _PDFDocument)
+        return doc2;
+      throw new Error("not a PDF document");
+    }
+  }
+  loadPage(index) {
+    return super.loadPage(index);
+  }
+  // PDFObject instances are always bound to a document, so the WASM/JS value interface lives here.
+  // Wrap a pdf_obj in a Userdata object. The pointer must be newly created or we already own it.
+  _fromPDFObjectNew(ptr) {
+    if (ptr === 0)
+      return PDFObject.Null;
+    return new PDFObject(this, ptr);
+  }
+  // Wrap a pdf_obj in a Userdata object. The pointer must be a borrowed pointer, so we have to take ownership.
+  _fromPDFObjectKeep(ptr) {
+    if (ptr === 0)
+      return PDFObject.Null;
+    return new PDFObject(this, libmupdf._wasm_pdf_keep_obj(ptr));
+  }
+  _toPDFObject(obj) {
+    if (obj instanceof PDFObject)
+      return obj;
+    if (obj === null || obj === void 0)
+      return this.newNull();
+    if (typeof obj === "string") {
+      if (obj.startsWith("(") && obj.endsWith(")"))
+        return this.newString(obj.slice(1, -1));
+      return this.newName(obj);
+    }
+    if (typeof obj === "number") {
+      if (obj === (obj | 0))
+        return this.newInteger(obj);
+      return this.newReal(obj);
+    }
+    if (typeof obj === "boolean")
+      return this.newBoolean(obj);
+    if (obj instanceof Array) {
+      let result = this.newArray();
+      for (let item of obj)
+        result.push(item);
+      return result;
+    }
+    if (obj instanceof Object) {
+      let result = this.newDictionary();
+      for (let key in obj)
+        result.put(key, obj[key]);
+      return result;
+    }
+    throw new TypeError("cannot convert value to PDFObject");
+  }
+  _PDFOBJ(obj) {
+    return this._toPDFObject(obj).pointer;
+  }
+  getVersion() {
+    return libmupdf._wasm_pdf_version(this.pointer);
+  }
+  getLanguage() {
+    return fromStringOrNull(libmupdf._wasm_pdf_document_language(this.pointer));
+  }
+  setLanguage(lang) {
+    libmupdf._wasm_pdf_set_document_language(this.pointer, STRING(lang));
+  }
+  countObjects() {
+    return libmupdf._wasm_pdf_xref_len(this.pointer);
+  }
+  getTrailer() {
+    return new PDFObject(this, libmupdf._wasm_pdf_trailer(this.pointer));
+  }
+  createObject() {
+    let num = libmupdf._wasm_pdf_create_object(this.pointer);
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_indirect(this.pointer, num));
+  }
+  newNull() {
+    return PDFObject.Null;
+  }
+  newBoolean(v) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_bool(v));
+  }
+  newInteger(v) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_int(v));
+  }
+  newReal(v) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_real(v));
+  }
+  newName(v) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_name(STRING(v)));
+  }
+  newString(v) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_text_string(STRING(v)));
+  }
+  newByteString(v) {
+    if (v instanceof Array)
+      v = Uint8Array.from(v);
+    checkType(v, Uint8Array);
+    let len = v.byteLength;
+    let ptr = Malloc(len);
+    libmupdf.HEAPU8.set(v, ptr);
+    try {
+      return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_string(ptr, len));
+    } finally {
+      Free(ptr);
+    }
+  }
+  newIndirect(v) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_indirect(this.pointer, v));
+  }
+  newArray() {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_array(this.pointer));
+  }
+  newDictionary() {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_new_dict(this.pointer));
+  }
+  deleteObject(num) {
+    if (num instanceof PDFObject)
+      num = num.asIndirect();
+    else
+      checkType(num, "number");
+    libmupdf._wasm_pdf_delete_object(this.pointer, num);
+  }
+  addObject(obj) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_object(this.pointer, this._PDFOBJ(obj)));
+  }
+  addStream(buf, obj) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_stream(this.pointer, BUFFER(buf), this._PDFOBJ(obj), 0));
+  }
+  addRawStream(buf, obj) {
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_stream(this.pointer, BUFFER(buf), this._PDFOBJ(obj), 1));
+  }
+  newGraftMap() {
+    return new PDFGraftMap(this, libmupdf._wasm_pdf_new_graft_map(this.pointer));
+  }
+  graftObject(obj) {
+    checkType(obj, PDFObject);
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_graft_object(this.pointer, obj.pointer));
+  }
+  graftPage(to, srcDoc, srcPage) {
+    checkType(to, "number");
+    checkType(srcDoc, _PDFDocument);
+    checkType(srcPage, "number");
+    libmupdf._wasm_pdf_graft_page(this.pointer, to, srcDoc.pointer, srcPage);
+  }
+  addSimpleFont(font, encoding = "Latin") {
+    checkType(font, Font);
+    var encoding_ix = ENUM(encoding, Font.SIMPLE_ENCODING);
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_simple_font(this.pointer, font.pointer, encoding_ix));
+  }
+  addCJKFont(font, lang, wmode = 0, serif = true) {
+    checkType(font, Font);
+    if (typeof lang === "string")
+      lang = Font.CJK_ORDERING_BY_LANG[lang];
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_cjk_font(this.pointer, font.pointer, lang, wmode, serif));
+  }
+  addFont(font) {
+    checkType(font, Font);
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_cid_font(this.pointer, font.pointer));
+  }
+  addImage(image) {
+    checkType(image, Image);
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_image(this.pointer, image.pointer));
+  }
+  loadImage(ref) {
+    checkType(ref, PDFObject);
+    return new Image(libmupdf._wasm_pdf_load_image(this.pointer, ref.pointer));
+  }
+  findPage(index) {
+    checkType(index, "number");
+    return this._fromPDFObjectKeep(libmupdf._wasm_pdf_lookup_page_obj(this.pointer, index));
+  }
+  setPageTreeCache(enabled) {
+    checkType(enabled, "boolean");
+    libmupdf._wasm_pdf_set_page_tree_cache(this.pointer, enabled);
+  }
+  addPage(mediabox, rotate, resources, contents) {
+    checkRect(mediabox);
+    checkType(rotate, "number");
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_page(this.pointer, RECT(mediabox), rotate, this._PDFOBJ(resources), BUFFER(contents)));
+  }
+  insertPage(at, obj) {
+    checkType(at, "number");
+    libmupdf._wasm_pdf_insert_page(this.pointer, at, this._PDFOBJ(obj));
+  }
+  deletePage(at) {
+    checkType(at, "number");
+    libmupdf._wasm_pdf_delete_page(this.pointer, at);
+  }
+  isEmbeddedFile(ref) {
+    checkType(ref, PDFObject);
+    return !!libmupdf._wasm_pdf_is_embedded_file(ref.pointer);
+  }
+  addEmbeddedFile(filename, mimetype, contents, created, modified, checksum = false) {
+    checkType(filename, "string");
+    checkType(mimetype, "string");
+    checkType(created, Date);
+    checkType(modified, Date);
+    checkType(checksum, "boolean");
+    return this._fromPDFObjectNew(libmupdf._wasm_pdf_add_embedded_file(this.pointer, STRING(filename), STRING2(mimetype), BUFFER(contents), created.getTime() / 1e3 | 0, modified.getTime() / 1e3 | 0, checksum));
+  }
+  getFilespecParams(ref) {
+    checkType(ref, PDFObject);
+    let ptr = libmupdf._wasm_pdf_get_filespec_params(ref.pointer);
+    return {
+      filename: fromString(libmupdf._wasm_pdf_filespec_params_get_filename(ptr)),
+      mimetype: fromString(libmupdf._wasm_pdf_filespec_params_get_mimetype(ptr)),
+      size: libmupdf._wasm_pdf_filespec_params_get_filename(ptr),
+      creationDate: new Date(libmupdf._wasm_pdf_filespec_params_get_created(ptr) * 1e3),
+      modificationDate: new Date(libmupdf._wasm_pdf_filespec_params_get_modified(ptr) * 1e3)
+    };
+  }
+  getEmbeddedFileContents(ref) {
+    checkType(ref, PDFObject);
+    let contents = libmupdf._wasm_pdf_load_embedded_file_contents(ref.pointer);
+    if (contents)
+      return new Buffer2(contents);
+    return null;
+  }
+  getEmbeddedFiles() {
+    function _getEmbeddedFilesRec(result, N) {
+      var i, n;
+      if (N.isDictionary()) {
+        var NN = N.get("Names");
+        if (NN)
+          for (i = 0, n = NN.length; i < n; i += 2)
+            result[NN.get(i + 0).asString()] = NN.get(i + 1);
+        var NK = N.get("Kids");
+        if (NK)
+          for (i = 0, n = NK.length; i < n; i += 1)
+            _getEmbeddedFilesRec(result, NK.get(i));
+      }
+      return result;
+    }
+    return _getEmbeddedFilesRec({}, this.getTrailer().get("Root", "Names", "EmbeddedFiles"));
+  }
+  loadNameTree(treeName) {
+    function _loadNameTreeRec(dict2, node2) {
+      var kids = node2.get("Kids");
+      if (kids && kids.isArray())
+        for (var i = 0; i < kids.length; i += 1)
+          _loadNameTreeRec(dict2, kids.get(i));
+      var names = node2.get("Names");
+      if (names && names.isArray())
+        for (var i = 0; i < names.length; i += 2)
+          dict2[names.get(i).asString()] = names.get(i + 1);
+    }
+    var node = this.getTrailer().get("Root").get("Names").get(treeName);
+    var dict = {};
+    if (node.isDictionary())
+      _loadNameTreeRec(dict, node);
+    return dict;
+  }
+  insertEmbeddedFile(filename, filespec) {
+    var efs = this.getEmbeddedFiles();
+    efs[filename] = filespec;
+    this._rewriteEmbeddedFiles(efs);
+  }
+  deleteEmbeddedFile(filename) {
+    var efs = this.getEmbeddedFiles();
+    delete efs[filename];
+    this._rewriteEmbeddedFiles(efs);
+  }
+  _rewriteEmbeddedFiles(efs) {
+    var efs_keys = Object.keys(efs);
+    efs_keys.sort();
+    var root = this.getTrailer().get("Root");
+    var root_names = root.get("Names");
+    if (!root_names.isDictionary())
+      root_names = root.put("Names", this.newDictionary());
+    var root_names_efs = root_names.put("EmbeddedFiles", this.newDictionary());
+    var root_names_efs_names = root_names_efs.put("Names", this.newArray());
+    for (var key of efs_keys) {
+      root_names_efs_names.push(this.newString(key));
+      root_names_efs_names.push(efs[key]);
+    }
+  }
+  saveToBuffer(options) {
+    options = ensureOptions(options);
+    return new Buffer2(libmupdf._wasm_pdf_write_document_buffer(this.pointer, STRING(options)));
+  }
+  save(filename, options) {
+    if (node_fs)
+      node_fs.writeFileSync(filename, this.saveToBuffer(options).asUint8Array());
+    else
+      throw new Error("missing 'fs' module");
+  }
+  setPageLabels(index, style = "D", prefix = "", start = 1) {
+    libmupdf._wasm_pdf_set_page_labels(this.pointer, index, style.charCodeAt(0), STRING(prefix), start);
+  }
+  deletePageLabels(index) {
+    libmupdf._wasm_pdf_delete_page_labels(this.pointer, index);
+  }
+  wasRepaired() {
+    return !!libmupdf._wasm_pdf_was_repaired(this.pointer);
+  }
+  hasUnsavedChanges() {
+    return !!libmupdf._wasm_pdf_has_unsaved_changes(this.pointer);
+  }
+  countVersions() {
+    return libmupdf._wasm_pdf_count_versions(this.pointer);
+  }
+  countUnsavedVersions() {
+    return libmupdf._wasm_pdf_count_unsaved_versions(this.pointer);
+  }
+  validateChangeHistory() {
+    return libmupdf._wasm_pdf_validate_change_history(this.pointer);
+  }
+  canBeSavedIncrementally() {
+    return !!libmupdf._wasm_pdf_can_be_saved_incrementally(this.pointer);
+  }
+  enableJournal() {
+    libmupdf._wasm_pdf_enable_journal(this.pointer);
+  }
+  getJournal() {
+    let position = libmupdf._wasm_pdf_undoredo_state_position(this.pointer);
+    let n = libmupdf._wasm_pdf_undoredo_state_count(this.pointer);
+    let steps = [];
+    for (let i = 0; i < n; ++i)
+      steps.push(fromString(libmupdf._wasm_pdf_undoredo_step(this.pointer, i)));
+    return { position, steps };
+  }
+  beginOperation(op) {
+    libmupdf._wasm_pdf_begin_operation(this.pointer, STRING(op));
+  }
+  beginImplicitOperation() {
+    libmupdf._wasm_pdf_begin_implicit_operation(this.pointer);
+  }
+  endOperation() {
+    libmupdf._wasm_pdf_end_operation(this.pointer);
+  }
+  abandonOperation() {
+    libmupdf._wasm_pdf_abandon_operation(this.pointer);
+  }
+  canUndo() {
+    return !!libmupdf._wasm_pdf_can_undo(this.pointer);
+  }
+  canRedo() {
+    return !!libmupdf._wasm_pdf_can_redo(this.pointer);
+  }
+  undo() {
+    libmupdf._wasm_pdf_undo(this.pointer);
+  }
+  redo() {
+    libmupdf._wasm_pdf_redo(this.pointer);
+  }
+  isJSSupported() {
+    return !!libmupdf._wasm_pdf_js_supported(this.pointer);
+  }
+  enableJS() {
+    libmupdf._wasm_pdf_enable_js(this.pointer);
+  }
+  disableJS() {
+    libmupdf._wasm_pdf_disable_js(this.pointer);
+  }
+  setJSEventListener(_listener) {
+    throw "TODO";
+  }
+  rearrangePages(pages) {
+    let n = pages.length;
+    let ptr = Malloc(n << 2);
+    for (let i = 0; i < n; ++i)
+      libmupdf.HEAPU32[(ptr >> 2) + i] = pages[i] || 0;
+    try {
+      libmupdf._wasm_pdf_rearrange_pages(this.pointer, n, ptr);
+    } finally {
+      Free(ptr);
+    }
+  }
+  subsetFonts() {
+    libmupdf._wasm_pdf_subset_fonts(this.pointer);
+  }
+  bake(bakeAnnots = true, bakeWidgets = true) {
+    libmupdf._wasm_pdf_bake_document(this.pointer, bakeAnnots, bakeWidgets);
+  }
+  countLayerConfigs() {
+    return libmupdf._wasm_pdf_count_layer_configs(this.pointer);
+  }
+  getLayerConfigCreator(config) {
+    return fromString(libmupdf._wasm_pdf_layer_config_creator(this.pointer, config));
+  }
+  getLayerConfigName(config) {
+    return fromString(libmupdf._wasm_pdf_layer_config_name(this.pointer, config));
+  }
+  selectLayerConfig(config) {
+    libmupdf._wasm_pdf_select_layer_config(this.pointer, config);
+  }
+  countLayerConfigUIs() {
+    return libmupdf._wasm_pdf_count_layer_config_uis(this.pointer);
+  }
+  getLayerConfigUIInfo(configui) {
+    return fromLayerConfigUIInfo(libmupdf._wasm_pdf_layer_config_ui_info(this.pointer, configui));
+  }
+  countLayers() {
+    return libmupdf._wasm_pdf_count_layers(this.pointer);
+  }
+  isLayerVisible(layer) {
+    return !!libmupdf._wasm_pdf_layer_is_enabled(this.pointer, layer);
+  }
+  setLayerVisible(layer, visible) {
+    libmupdf._wasm_pdf_enable_layer(this.pointer, layer, Number(visible));
+  }
+  getLayerName(layer) {
+    return fromString(libmupdf._wasm_pdf_layer_name(this.pointer, layer));
+  }
+  resetForm(fields, exclude) {
+    libmupdf._wasm_pdf_reset_form(this.pointer, this._PDFOBJ(fields), Number(exclude));
+  }
+};
+PDFDocument.PAGE_LABEL_NONE = "\0";
+PDFDocument.PAGE_LABEL_DECIMAL = "D";
+PDFDocument.PAGE_LABEL_ROMAN_UC = "R";
+PDFDocument.PAGE_LABEL_ROMAN_LC = "r";
+PDFDocument.PAGE_LABEL_ALPHA_UC = "A";
+PDFDocument.PAGE_LABEL_ALPHA_LC = "a";
+var PDFPage = class extends Page {
+  // PRIVATE
+  constructor(doc2, pointer) {
+    super(pointer);
+    this._doc = doc2;
+    this._annots = null;
+    this._widgets = null;
+  }
+  getObject() {
+    return this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_page_get_obj(this.pointer));
+  }
+  getTransform() {
+    return fromMatrix(libmupdf._wasm_pdf_page_transform(this.pointer));
+  }
+  setPageBox(box, rect) {
+    let box_ix = ENUM(box, Page.BOXES);
+    checkRect(rect);
+    libmupdf._wasm_pdf_set_page_box(this.pointer, box_ix, RECT(rect));
+  }
+  toPixmap(matrix, colorspace, alpha = false, showExtras = true, usage = "View", box = "CropBox") {
+    checkMatrix(matrix);
+    checkType(colorspace, ColorSpace);
+    let box_ix = ENUM(box, Page.BOXES);
+    let result;
+    if (showExtras)
+      result = libmupdf._wasm_pdf_new_pixmap_from_page_with_usage(this.pointer, MATRIX(matrix), colorspace.pointer, alpha, STRING(usage), box_ix);
+    else
+      result = libmupdf._wasm_pdf_new_pixmap_from_page_contents_with_usage(this.pointer, MATRIX(matrix), colorspace.pointer, alpha, STRING(usage), box_ix);
+    return new Pixmap(result);
+  }
+  getWidgets() {
+    if (!this._widgets) {
+      this._widgets = [];
+      let widget = libmupdf._wasm_pdf_first_widget(this.pointer);
+      while (widget) {
+        this._widgets.push(new PDFWidget(this._doc, libmupdf._wasm_pdf_keep_annot(widget)));
+        widget = libmupdf._wasm_pdf_next_widget(widget);
+      }
+    }
+    return this._widgets;
+  }
+  getAnnotations() {
+    if (!this._annots) {
+      this._annots = [];
+      let annot = libmupdf._wasm_pdf_first_annot(this.pointer);
+      while (annot) {
+        this._annots.push(new PDFAnnotation(this._doc, libmupdf._wasm_pdf_keep_annot(annot)));
+        annot = libmupdf._wasm_pdf_next_annot(annot);
+      }
+    }
+    return this._annots;
+  }
+  createAnnotation(type) {
+    let type_ix = ENUM(type, PDFAnnotation.ANNOT_TYPES);
+    let annot = new PDFAnnotation(this._doc, libmupdf._wasm_pdf_create_annot(this.pointer, type_ix));
+    if (this._annots)
+      this._annots.push(annot);
+    return annot;
+  }
+  deleteAnnotation(annot) {
+    checkType(annot, PDFAnnotation);
+    libmupdf._wasm_pdf_delete_annot(this.pointer, annot.pointer);
+    if (this._annots) {
+      let ix = this._annots.indexOf(annot);
+      if (ix >= 0)
+        this._annots.splice(ix, 1);
+    }
+  }
+  applyRedactions(black_boxes = true, image_method = 2, line_art_method = 1, text_method = 0) {
+    libmupdf._wasm_pdf_redact_page(this.pointer, Number(black_boxes), image_method, line_art_method, text_method);
+  }
+  update() {
+    return !!libmupdf._wasm_pdf_update_page(this.pointer);
+  }
+};
+PDFPage.REDACT_IMAGE_NONE = 0;
+PDFPage.REDACT_IMAGE_REMOVE = 1;
+PDFPage.REDACT_IMAGE_PIXELS = 2;
+PDFPage.REDACT_IMAGE_UNLESS_INVISIBLE = 3;
+PDFPage.REDACT_LINE_ART_NONE = 0;
+PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED = 1;
+PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED = 2;
+PDFPage.REDACT_TEXT_REMOVE = 0;
+PDFPage.REDACT_TEXT_NONE = 1;
+var PDFObject = class _PDFObject extends Userdata {
+  // PRIVATE
+  constructor(doc2, pointer) {
+    super(libmupdf._wasm_pdf_keep_obj(pointer));
+    this._doc = doc2;
+  }
+  isNull() {
+    return this === _PDFObject.Null;
+  }
+  isIndirect() {
+    return !!libmupdf._wasm_pdf_is_indirect(this.pointer);
+  }
+  isBoolean() {
+    return !!libmupdf._wasm_pdf_is_bool(this.pointer);
+  }
+  isInteger() {
+    return !!libmupdf._wasm_pdf_is_int(this.pointer);
+  }
+  isReal() {
+    return !!libmupdf._wasm_pdf_is_real(this.pointer);
+  }
+  isNumber() {
+    return !!libmupdf._wasm_pdf_is_number(this.pointer);
+  }
+  isName() {
+    return !!libmupdf._wasm_pdf_is_name(this.pointer);
+  }
+  isString() {
+    return !!libmupdf._wasm_pdf_is_string(this.pointer);
+  }
+  isArray() {
+    return !!libmupdf._wasm_pdf_is_array(this.pointer);
+  }
+  isDictionary() {
+    return !!libmupdf._wasm_pdf_is_dict(this.pointer);
+  }
+  isStream() {
+    return !!libmupdf._wasm_pdf_is_stream(this.pointer);
+  }
+  asIndirect() {
+    return libmupdf._wasm_pdf_to_num(this.pointer);
+  }
+  asBoolean() {
+    return !!libmupdf._wasm_pdf_to_bool(this.pointer);
+  }
+  asNumber() {
+    return libmupdf._wasm_pdf_to_real(this.pointer);
+  }
+  asName() {
+    return fromString(libmupdf._wasm_pdf_to_name(this.pointer));
+  }
+  asString() {
+    return fromString(libmupdf._wasm_pdf_to_text_string(this.pointer));
+  }
+  asByteString() {
+    let ptr = libmupdf._wasm_pdf_to_string(this.pointer, _wasm_int);
+    let len = libmupdf.HEAPU32[_wasm_int >> 2];
+    return libmupdf.HEAPU8.slice(ptr, ptr + len);
+  }
+  readStream() {
+    return new Buffer2(libmupdf._wasm_pdf_load_stream(this.pointer));
+  }
+  readRawStream() {
+    return new Buffer2(libmupdf._wasm_pdf_load_raw_stream(this.pointer));
+  }
+  writeObject(obj) {
+    if (!this.isIndirect())
+      throw new TypeError("can only call PDFObject.writeObject on an indirect reference");
+    libmupdf._wasm_pdf_update_object(this._doc.pointer, this.asIndirect(), this._doc._PDFOBJ(obj));
+  }
+  writeStream(buf) {
+    if (!this.isIndirect())
+      throw new TypeError("can only call PDFObject.writeStream on an indirect reference");
+    libmupdf._wasm_pdf_update_stream(this._doc.pointer, this.pointer, BUFFER(buf), 0);
+  }
+  writeRawStream(buf) {
+    if (!this.isIndirect())
+      throw new TypeError("can only call PDFObject.writeRawStream on an indirect reference");
+    libmupdf._wasm_pdf_update_stream(this._doc.pointer, this.pointer, BUFFER(buf), 1);
+  }
+  resolve() {
+    return this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_resolve_indirect(this.pointer));
+  }
+  get length() {
+    return libmupdf._wasm_pdf_array_len(this.pointer);
+  }
+  set length(_2) {
+    throw new TypeError("object length is read-only");
+  }
+  _get(path) {
+    let obj = this.pointer;
+    for (let key of path) {
+      if (typeof key === "number")
+        obj = libmupdf._wasm_pdf_array_get(obj, key);
+      else if (key instanceof _PDFObject)
+        obj = libmupdf._wasm_pdf_dict_get(obj, key.pointer);
+      else
+        obj = libmupdf._wasm_pdf_dict_gets(obj, STRING(key));
+      if (obj === 0)
+        break;
+    }
+    return obj;
+  }
+  get(...path) {
+    return this._doc._fromPDFObjectKeep(this._get(path));
+  }
+  getInheritable(key) {
+    if (key instanceof _PDFObject)
+      return this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_dict_get_inheritable(this.pointer, key.pointer));
+    return this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_dict_gets_inheritable(this.pointer, STRING(key)));
+  }
+  put(key, value) {
+    value = this._doc._toPDFObject(value);
+    if (typeof key === "number")
+      libmupdf._wasm_pdf_array_put(this.pointer, key, value.pointer);
+    else if (key instanceof _PDFObject)
+      libmupdf._wasm_pdf_dict_put(this.pointer, key.pointer, value.pointer);
+    else
+      libmupdf._wasm_pdf_dict_puts(this.pointer, STRING(key), value.pointer);
+    return value;
+  }
+  push(value) {
+    value = this._doc._toPDFObject(value);
+    libmupdf._wasm_pdf_array_push(this.pointer, value.pointer);
+    return value;
+  }
+  delete(key) {
+    if (typeof key === "number")
+      libmupdf._wasm_pdf_array_delete(this.pointer, key);
+    else if (key instanceof _PDFObject)
+      libmupdf._wasm_pdf_dict_del(this.pointer, key.pointer);
+    else
+      libmupdf._wasm_pdf_dict_dels(this.pointer, STRING(key));
+  }
+  valueOf() {
+    if (this.isNull())
+      return null;
+    if (this.isBoolean())
+      return this.asBoolean();
+    if (this.isNumber())
+      return this.asNumber();
+    if (this.isName())
+      return this.asName();
+    if (this.isString())
+      return this.asString();
+    if (this.isIndirect())
+      return `${this.asIndirect()} 0 R`;
+    return this;
+  }
+  toString(tight = true, ascii = true) {
+    return fromStringFree(libmupdf._wasm_pdf_sprint_obj(this.pointer, tight, ascii));
+  }
+  forEach(fn) {
+    if (this.isArray()) {
+      let n = this.length;
+      for (let i = 0; i < n; ++i)
+        fn(this.get(i), i, this);
+    } else if (this.isDictionary()) {
+      let n = libmupdf._wasm_pdf_dict_len(this.pointer);
+      for (let i = 0; i < n; ++i) {
+        let key = this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_dict_get_key(this.pointer, i));
+        let val = this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_dict_get_val(this.pointer, i));
+        fn(val, key.asName(), this);
+      }
+    }
+  }
+  // Convert to plain Javascript values, objects, and arrays.
+  // If you want to resolve indirect references, pass an empty object or array as the first argument.
+  // On exit, this object will contain all indirect objects encountered indexed by object number.
+  // Note: This function will omit cyclic references.
+  asJS(seen) {
+    if (this.isIndirect()) {
+      let ref = this.asIndirect();
+      if (!seen)
+        return `${ref} 0 R`;
+      if (ref in seen)
+        return seen[ref];
+      seen[ref] = _PDFObject.Null;
+      return seen[ref] = this.resolve().asJS(seen);
+    }
+    if (this.isArray()) {
+      let result = [];
+      this.forEach((val) => {
+        result.push(val.asJS(seen));
+      });
+      return result;
+    }
+    if (this.isDictionary()) {
+      let result = {};
+      this.forEach((val, key) => {
+        result[key] = val.asJS(seen);
+      });
+      return result;
+    }
+    return this.valueOf();
+  }
+};
+PDFObject._drop = libmupdf._wasm_pdf_drop_obj;
+PDFObject.Null = new PDFObject(null, 0);
+var PDFGraftMap = class extends Userdata {
+  // PRIVATE
+  constructor(doc2, pointer) {
+    super(pointer);
+    this._doc = doc2;
+  }
+  graftObject(obj) {
+    checkType(obj, PDFObject);
+    return this._doc._fromPDFObjectNew(libmupdf._wasm_pdf_graft_mapped_object(this.pointer, obj.pointer));
+  }
+  graftPage(to, srcDoc, srcPage) {
+    checkType(to, "number");
+    checkType(srcDoc, PDFDocument);
+    checkType(srcPage, "number");
+    libmupdf._wasm_pdf_graft_mapped_page(this.pointer, to, srcDoc.pointer, srcPage);
+  }
+};
+PDFGraftMap._drop = libmupdf._wasm_pdf_drop_graft_map;
+var PDFAnnotation = class _PDFAnnotation extends Userdata {
+  // PRIVATE
+  constructor(doc2, pointer) {
+    super(pointer);
+    this._doc = doc2;
+  }
+  getObject() {
+    return this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_annot_obj(this.pointer));
+  }
+  getBounds() {
+    return fromRect(libmupdf._wasm_pdf_bound_annot(this.pointer));
+  }
+  run(device, matrix) {
+    checkType(device, Device);
+    checkMatrix(matrix);
+    libmupdf._wasm_pdf_run_annot(this.pointer, device.pointer, MATRIX(matrix));
+  }
+  toPixmap(matrix, colorspace, alpha = false) {
+    checkMatrix(matrix);
+    checkType(colorspace, ColorSpace);
+    return new Pixmap(libmupdf._wasm_pdf_new_pixmap_from_annot(this.pointer, MATRIX(matrix), colorspace.pointer, alpha));
+  }
+  toDisplayList() {
+    return new DisplayList(libmupdf._wasm_pdf_new_display_list_from_annot(this.pointer));
+  }
+  update() {
+    return !!libmupdf._wasm_pdf_update_annot(this.pointer);
+  }
+  getType() {
+    let type = libmupdf._wasm_pdf_annot_type(this.pointer);
+    return _PDFAnnotation.ANNOT_TYPES[type] || "Text";
+  }
+  getLanguage() {
+    return fromStringOrNull(libmupdf._wasm_pdf_annot_language(this.pointer));
+  }
+  setLanguage(lang) {
+    libmupdf._wasm_pdf_set_annot_language(this.pointer, STRING(lang));
+  }
+  getFlags() {
+    return libmupdf._wasm_pdf_annot_flags(this.pointer);
+  }
+  setFlags(flags) {
+    return libmupdf._wasm_pdf_set_annot_flags(this.pointer, flags);
+  }
+  getContents() {
+    return fromString(libmupdf._wasm_pdf_annot_contents(this.pointer));
+  }
+  setContents(text) {
+    libmupdf._wasm_pdf_set_annot_contents(this.pointer, STRING(text));
+  }
+  getName() {
+    return fromString(libmupdf._wasm_pdf_annot_name(this.pointer));
+  }
+  setName(text) {
+    libmupdf._wasm_pdf_set_annot_name(this.pointer, STRING(text));
+  }
+  getAuthor() {
+    return fromString(libmupdf._wasm_pdf_annot_author(this.pointer));
+  }
+  setAuthor(text) {
+    libmupdf._wasm_pdf_set_annot_author(this.pointer, STRING(text));
+  }
+  getSubject() {
+    return fromString(libmupdf._wasm_pdf_annot_subject(this.pointer));
+  }
+  setSubject(text) {
+    libmupdf._wasm_pdf_set_annot_subject(this.pointer, STRING(text));
+  }
+  getCreationDate() {
+    return new Date(libmupdf._wasm_pdf_annot_creation_date(this.pointer) * 1e3);
+  }
+  setCreationDate(date) {
+    checkType(date, Date);
+    libmupdf._wasm_pdf_set_annot_creation_date(this.pointer, date.getTime() / 1e3);
+  }
+  getModificationDate() {
+    return new Date(libmupdf._wasm_pdf_annot_modification_date(this.pointer) * 1e3);
+  }
+  setModificationDate(date) {
+    checkType(date, Date);
+    libmupdf._wasm_pdf_set_annot_modification_date(this.pointer, date.getTime() / 1e3);
+  }
+  hasRect() {
+    return !!libmupdf._wasm_pdf_annot_has_rect(this.pointer);
+  }
+  hasInkList() {
+    return !!libmupdf._wasm_pdf_annot_has_ink_list(this.pointer);
+  }
+  hasQuadPoints() {
+    return !!libmupdf._wasm_pdf_annot_has_quad_points(this.pointer);
+  }
+  hasVertices() {
+    return !!libmupdf._wasm_pdf_annot_has_vertices(this.pointer);
+  }
+  hasLine() {
+    return !!libmupdf._wasm_pdf_annot_has_line(this.pointer);
+  }
+  hasInteriorColor() {
+    return !!libmupdf._wasm_pdf_annot_has_interior_color(this.pointer);
+  }
+  hasLineEndingStyles() {
+    return !!libmupdf._wasm_pdf_annot_has_line_ending_styles(this.pointer);
+  }
+  hasBorder() {
+    return !!libmupdf._wasm_pdf_annot_has_border(this.pointer);
+  }
+  hasBorderEffect() {
+    return !!libmupdf._wasm_pdf_annot_has_border_effect(this.pointer);
+  }
+  hasIcon() {
+    return !!libmupdf._wasm_pdf_annot_has_icon_name(this.pointer);
+  }
+  hasOpen() {
+    return !!libmupdf._wasm_pdf_annot_has_open(this.pointer);
+  }
+  hasAuthor() {
+    return !!libmupdf._wasm_pdf_annot_has_author(this.pointer);
+  }
+  hasSubject() {
+    return !!libmupdf._wasm_pdf_annot_has_subject(this.pointer);
+  }
+  hasFilespec() {
+    return !!libmupdf._wasm_pdf_annot_has_filespec(this.pointer);
+  }
+  hasCallout() {
+    return !!libmupdf._wasm_pdf_annot_has_callout(this.pointer);
+  }
+  hasRichContents() {
+    return !!libmupdf._wasm_pdf_annot_has_rich_contents(this.pointer);
+  }
+  getRect() {
+    return fromRect(libmupdf._wasm_pdf_annot_rect(this.pointer));
+  }
+  setRect(rect) {
+    checkRect(rect);
+    libmupdf._wasm_pdf_set_annot_rect(this.pointer, RECT(rect));
+  }
+  getPopup() {
+    return fromRect(libmupdf._wasm_pdf_annot_popup(this.pointer));
+  }
+  setPopup(rect) {
+    checkRect(rect);
+    libmupdf._wasm_pdf_set_annot_popup(this.pointer, RECT(rect));
+  }
+  getIsOpen() {
+    return !!libmupdf._wasm_pdf_annot_is_open(this.pointer);
+  }
+  setIsOpen(isOpen) {
+    checkType(isOpen, "boolean");
+    libmupdf._wasm_pdf_set_annot_is_open(this.pointer, isOpen);
+  }
+  getHiddenForEditing() {
+    return !!libmupdf._wasm_pdf_annot_hidden_for_editing(this.pointer);
+  }
+  setHiddenForEditing(isHidden) {
+    checkType(isHidden, "boolean");
+    libmupdf._wasm_pdf_set_annot_hidden_for_editing(this.pointer, isHidden);
+  }
+  getIcon() {
+    return fromString(libmupdf._wasm_pdf_annot_icon_name(this.pointer));
+  }
+  setIcon(text) {
+    checkType(text, "string");
+    libmupdf._wasm_pdf_set_annot_icon_name(this.pointer, STRING(text));
+  }
+  getOpacity() {
+    return libmupdf._wasm_pdf_annot_opacity(this.pointer);
+  }
+  setOpacity(opacity) {
+    checkType(opacity, "number");
+    libmupdf._wasm_pdf_set_annot_opacity(this.pointer, opacity);
+  }
+  getQuadding() {
+    return libmupdf._wasm_pdf_annot_quadding(this.pointer);
+  }
+  setQuadding(quadding) {
+    checkType(quadding, "number");
+    libmupdf._wasm_pdf_set_annot_quadding(this.pointer, quadding);
+  }
+  getLine() {
+    let a = fromPoint(libmupdf._wasm_pdf_annot_line_1(this.pointer));
+    let b = fromPoint(libmupdf._wasm_pdf_annot_line_2(this.pointer));
+    return [a, b];
+  }
+  setLine(a, b) {
+    checkPoint(a);
+    checkPoint(b);
+    libmupdf._wasm_pdf_set_annot_line(this.pointer, POINT(a), POINT2(b));
+  }
+  getLineEndingStyles() {
+    let a = libmupdf._wasm_pdf_annot_line_ending_styles_start(this.pointer);
+    let b = libmupdf._wasm_pdf_annot_line_ending_styles_end(this.pointer);
+    return {
+      start: _PDFAnnotation.LINE_ENDING[a] || "None",
+      end: _PDFAnnotation.LINE_ENDING[b] || "None"
+    };
+  }
+  setLineEndingStyles(start, end) {
+    let start_ix = ENUM(start, _PDFAnnotation.LINE_ENDING);
+    let end_ix = ENUM(end, _PDFAnnotation.LINE_ENDING);
+    libmupdf._wasm_pdf_set_annot_line_ending_styles(this.pointer, start_ix, end_ix);
+  }
+  getLineCaption() {
+    return libmupdf._wasm_pdf_annot_line_caption(this.pointer);
+  }
+  setLineCaption(on) {
+    return libmupdf._wasm_pdf_set_annot_line_caption(this.pointer, on);
+  }
+  getLineCaptionOffset() {
+    return fromPoint(libmupdf._wasm_pdf_annot_line_caption_offset(this.pointer));
+  }
+  setLineCaptionOffset(p) {
+    return libmupdf._wasm_pdf_set_annot_line_caption_offset(this.pointer, POINT(p));
+  }
+  getLineLeader() {
+    return libmupdf._wasm_pdf_annot_line_leader(this.pointer);
+  }
+  getLineLeaderExtension() {
+    return libmupdf._wasm_pdf_annot_line_leader_extension(this.pointer);
+  }
+  getLineLeaderOffset() {
+    return libmupdf._wasm_pdf_annot_line_leader_offset(this.pointer);
+  }
+  setLineLeader(v) {
+    return libmupdf._wasm_pdf_set_annot_line_leader(this.pointer, v);
+  }
+  setLineLeaderExtension(v) {
+    return libmupdf._wasm_pdf_set_annot_line_leader_extension(this.pointer, v);
+  }
+  setLineLeaderOffset(v) {
+    return libmupdf._wasm_pdf_set_annot_line_leader_offset(this.pointer, v);
+  }
+  getCalloutStyle() {
+    let style = libmupdf._wasm_pdf_annot_callout_style(this.pointer);
+    return _PDFAnnotation.LINE_ENDING[style] || "None";
+  }
+  setCalloutStyle(style) {
+    let style_ix = ENUM(style, _PDFAnnotation.LINE_ENDING);
+    libmupdf._wasm_pdf_set_annot_callout_style(this.pointer, style_ix);
+  }
+  getCalloutLine() {
+    let n = libmupdf._wasm_pdf_annot_callout_line(this.pointer, _wasm_point << 2);
+    if (n == 3)
+      return [
+        fromPoint(_wasm_point + 0 << 2),
+        fromPoint(_wasm_point + 1 << 2),
+        fromPoint(_wasm_point + 2 << 2)
+      ];
+    if (n == 2)
+      return [
+        fromPoint(_wasm_point + 0 << 2),
+        fromPoint(_wasm_point + 1 << 2)
+      ];
+    return null;
+  }
+  setCalloutLine(line) {
+    let a = line[0] || [0, 0];
+    let b = line[1] || [0, 0];
+    let c = line[2] || [0, 0];
+    libmupdf._wasm_pdf_set_annot_callout_line(this.pointer, line.length, POINT(a), POINT2(b), POINT3(c));
+  }
+  getCalloutPoint() {
+    let line = this.getCalloutLine();
+    if (line)
+      return line[0];
+    return void 0;
+  }
+  setCalloutPoint(p) {
+    libmupdf._wasm_pdf_set_annot_callout_point(this.pointer, POINT(p));
+  }
+  getColor() {
+    return fromAnnotColor(libmupdf._wasm_pdf_annot_color(this.pointer, COLOR()));
+  }
+  getInteriorColor() {
+    return fromAnnotColor(libmupdf._wasm_pdf_annot_interior_color(this.pointer, COLOR()));
+  }
+  setColor(color) {
+    checkAnnotColor(color);
+    libmupdf._wasm_pdf_set_annot_color(this.pointer, color.length, COLOR(color));
+  }
+  setInteriorColor(color) {
+    checkAnnotColor(color);
+    libmupdf._wasm_pdf_set_annot_interior_color(this.pointer, color.length, COLOR(color));
+  }
+  getBorderWidth() {
+    return libmupdf._wasm_pdf_annot_border_width(this.pointer);
+  }
+  setBorderWidth(value) {
+    checkType(value, "number");
+    return libmupdf._wasm_pdf_set_annot_border_width(this.pointer, value);
+  }
+  getBorderStyle() {
+    return _PDFAnnotation.BORDER_STYLE[libmupdf._wasm_pdf_annot_border_style(this.pointer)] || "Solid";
+  }
+  setBorderStyle(value) {
+    let value_ix = ENUM(value, _PDFAnnotation.BORDER_STYLE);
+    return libmupdf._wasm_pdf_set_annot_border_style(this.pointer, value_ix);
+  }
+  getBorderEffect() {
+    return _PDFAnnotation.BORDER_EFFECT[libmupdf._wasm_pdf_annot_border_effect(this.pointer)] || "None";
+  }
+  setBorderEffect(value) {
+    let value_ix = ENUM(value, _PDFAnnotation.BORDER_EFFECT);
+    return libmupdf._wasm_pdf_set_annot_border_effect(this.pointer, value_ix);
+  }
+  getBorderEffectIntensity() {
+    return libmupdf._wasm_pdf_annot_border_effect_intensity(this.pointer);
+  }
+  setBorderEffectIntensity(value) {
+    checkType(value, "number");
+    return libmupdf._wasm_pdf_set_annot_border_effect_intensity(this.pointer, value);
+  }
+  getBorderDashCount() {
+    return libmupdf._wasm_pdf_annot_border_dash_count(this.pointer);
+  }
+  getBorderDashItem(idx) {
+    return libmupdf._wasm_pdf_annot_border_dash_item(this.pointer, idx);
+  }
+  clearBorderDash() {
+    libmupdf._wasm_pdf_clear_annot_border_dash(this.pointer);
+  }
+  addBorderDashItem(v) {
+    checkType(v, "number");
+    return libmupdf._wasm_pdf_add_annot_border_dash_item(this.pointer, v);
+  }
+  getBorderDashPattern() {
+    let n = this.getBorderDashCount();
+    let result = new Array(n);
+    for (let i = 0; i < n; ++i)
+      result[i] = this.getBorderDashItem(i);
+    return result;
+  }
+  setBorderDashPattern(list) {
+    this.clearBorderDash();
+    for (let v of list)
+      this.addBorderDashItem(v);
+  }
+  getIntent() {
+    return _PDFAnnotation.INTENT[libmupdf._wasm_pdf_annot_intent(this.pointer)] || null;
+  }
+  setIntent(value) {
+    let value_ix = ENUM(value, _PDFAnnotation.INTENT);
+    return libmupdf._wasm_pdf_set_annot_intent(this.pointer, value_ix);
+  }
+  setDefaultAppearance(fontName, size, color) {
+    checkType(fontName, "string");
+    checkType(size, "number");
+    checkAnnotColor(color);
+    libmupdf._wasm_pdf_set_annot_default_appearance(this.pointer, STRING(fontName), size, color.length, COLOR(color));
+  }
+  getDefaultAppearance() {
+    let font = fromString(libmupdf._wasm_pdf_annot_default_appearance_font(this.pointer));
+    let size = libmupdf._wasm_pdf_annot_default_appearance_size(this.pointer);
+    let color = fromAnnotColor(libmupdf._wasm_pdf_annot_default_appearance_color(this.pointer, COLOR()));
+    return { font, size, color };
+  }
+  getFileSpec() {
+    return this._doc._fromPDFObjectKeep(libmupdf._wasm_pdf_annot_filespec(this.pointer));
+  }
+  setFileSpec(fs) {
+    return libmupdf._wasm_pdf_set_annot_filespec(this.pointer, this._doc._PDFOBJ(fs));
+  }
+  getQuadPoints() {
+    let n = libmupdf._wasm_pdf_annot_quad_point_count(this.pointer);
+    let result = [];
+    for (let i = 0; i < n; ++i)
+      result.push(fromQuad(libmupdf._wasm_pdf_annot_quad_point(this.pointer, i)));
+    return result;
+  }
+  clearQuadPoints() {
+    libmupdf._wasm_pdf_clear_annot_quad_points(this.pointer);
+  }
+  addQuadPoint(quad) {
+    checkQuad(quad);
+    libmupdf._wasm_pdf_add_annot_quad_point(this.pointer, QUAD(quad));
+  }
+  setQuadPoints(quadlist) {
+    this.clearQuadPoints();
+    for (let quad of quadlist)
+      this.addQuadPoint(quad);
+  }
+  getVertices() {
+    let n = libmupdf._wasm_pdf_annot_vertex_count(this.pointer);
+    let result = new Array(n);
+    for (let i = 0; i < n; ++i)
+      result[i] = fromPoint(libmupdf._wasm_pdf_annot_vertex(this.pointer, i));
+    return result;
+  }
+  clearVertices() {
+    libmupdf._wasm_pdf_clear_annot_vertices(this.pointer);
+  }
+  addVertex(vertex) {
+    checkPoint(vertex);
+    libmupdf._wasm_pdf_add_annot_vertex(this.pointer, POINT(vertex));
+  }
+  setVertices(vertexlist) {
+    this.clearVertices();
+    for (let vertex of vertexlist)
+      this.addVertex(vertex);
+  }
+  getInkList() {
+    let n = libmupdf._wasm_pdf_annot_ink_list_count(this.pointer);
+    let outer = [];
+    for (let i = 0; i < n; ++i) {
+      let m = libmupdf._wasm_pdf_annot_ink_list_stroke_count(this.pointer, i);
+      let inner = new Array(m);
+      for (let k = 0; k < m; ++k)
+        inner[k] = fromPoint(libmupdf._wasm_pdf_annot_ink_list_stroke_vertex(this.pointer, i, k));
+      outer.push(inner);
+    }
+    return outer;
+  }
+  clearInkList() {
+    libmupdf._wasm_pdf_clear_annot_ink_list(this.pointer);
+  }
+  addInkListStroke() {
+    libmupdf._wasm_pdf_add_annot_ink_list_stroke(this.pointer);
+  }
+  addInkListStrokeVertex(v) {
+    checkPoint(v);
+    libmupdf._wasm_pdf_add_annot_ink_list_stroke_vertex(this.pointer, POINT(v));
+  }
+  setInkList(inklist) {
+    this.clearInkList();
+    for (let stroke of inklist) {
+      this.addInkListStroke();
+      for (let vertex of stroke)
+        this.addInkListStrokeVertex(vertex);
+    }
+  }
+  getRichContents() {
+    return fromString(libmupdf._wasm_pdf_annot_rich_contents(this.pointer));
+  }
+  setRichContents(plain, html) {
+    checkType(plain, "string");
+    checkType(html, "string");
+    libmupdf._wasm_pdf_set_annot_rich_contents(this.pointer, STRING(plain), STRING2(html));
+  }
+  getRichDefaults() {
+    return fromString(libmupdf._wasm_pdf_annot_rich_defaults(this.pointer));
+  }
+  setRichDefaults(style) {
+    checkType(style, "string");
+    libmupdf._wasm_pdf_set_annot_rich_defaults(this.pointer, STRING(style));
+  }
+  setStampImage(image) {
+    libmupdf._wasm_pdf_set_annot_stamp_image(this.pointer, image.pointer);
+  }
+  setAppearanceFromDisplayList(appearance, state, transform, list) {
+    checkMatrix(transform);
+    checkType(list, DisplayList);
+    libmupdf._wasm_pdf_set_annot_appearance_from_display_list(this.pointer, STRING_OPT(appearance), STRING2_OPT(state), MATRIX(transform), list.pointer);
+  }
+  setAppearance(appearance, state, transform, bbox, resources, contents) {
+    checkMatrix(transform);
+    checkRect(bbox);
+    libmupdf._wasm_pdf_set_annot_appearance(this.pointer, STRING_OPT(appearance), STRING2_OPT(state), MATRIX(transform), RECT(bbox), this._doc._PDFOBJ(resources), BUFFER(contents));
+  }
+  applyRedaction(black_boxes = 1, image_method = 2, line_art_method = 1, text_method = 0) {
+    libmupdf._wasm_pdf_apply_redaction(this.pointer, black_boxes, image_method, line_art_method, text_method);
+  }
+};
+PDFAnnotation._drop = libmupdf._wasm_pdf_drop_annot;
+PDFAnnotation.ANNOT_TYPES = [
+  "Text",
+  "Link",
+  "FreeText",
+  "Line",
+  "Square",
+  "Circle",
+  "Polygon",
+  "PolyLine",
+  "Highlight",
+  "Underline",
+  "Squiggly",
+  "StrikeOut",
+  "Redact",
+  "Stamp",
+  "Caret",
+  "Ink",
+  "Popup",
+  "FileAttachment",
+  "Sound",
+  "Movie",
+  "RichMedia",
+  "Widget",
+  "Screen",
+  "PrinterMark",
+  "TrapNet",
+  "Watermark",
+  "3D",
+  "Projection"
+];
+PDFAnnotation.LINE_ENDING = [
+  "None",
+  "Square",
+  "Circle",
+  "Diamond",
+  "OpenArrow",
+  "ClosedArrow",
+  "Butt",
+  "ROpenArrow",
+  "RClosedArrow",
+  "Slash"
+];
+PDFAnnotation.BORDER_STYLE = ["Solid", "Dashed", "Beveled", "Inset", "Underline"];
+PDFAnnotation.BORDER_EFFECT = ["None", "Cloudy"];
+PDFAnnotation.INTENT = [
+  null,
+  "FreeTextCallout",
+  "FreeTextTypeWriter",
+  "LineArrow",
+  "LineDimension",
+  "PloyLine",
+  "PolygonCloud",
+  "PolygonDimension",
+  "StampImage",
+  "StampSnapshot"
+];
+PDFAnnotation.IS_INVISIBLE = 1 << 1 - 1;
+PDFAnnotation.IS_HIDDEN = 1 << 2 - 1;
+PDFAnnotation.IS_PRINT = 1 << 3 - 1;
+PDFAnnotation.IS_NO_ZOOM = 1 << 4 - 1;
+PDFAnnotation.IS_NO_ROTATE = 1 << 5 - 1;
+PDFAnnotation.IS_NO_VIEW = 1 << 6 - 1;
+PDFAnnotation.IS_READ_ONLY = 1 << 7 - 1;
+PDFAnnotation.IS_LOCKED = 1 << 8 - 1;
+PDFAnnotation.IS_TOGGLE_NO_VIEW = 1 << 9 - 1;
+PDFAnnotation.IS_LOCKED_CONTENTS = 1 << 10 - 1;
+var PDFWidget = class _PDFWidget extends PDFAnnotation {
+  getFieldType() {
+    return _PDFWidget.WIDGET_TYPES[libmupdf._wasm_pdf_annot_field_type(this.pointer)] || "button";
+  }
+  isButton() {
+    let type = this.getFieldType();
+    return type === "button" || type === "checkbox" || type === "radiobutton";
+  }
+  isPushButton() {
+    return this.getFieldType() === "button";
+  }
+  isCheckbox() {
+    return this.getFieldType() === "checkbox";
+  }
+  isRadioButton() {
+    return this.getFieldType() === "radiobutton";
+  }
+  isText() {
+    return this.getFieldType() === "text";
+  }
+  isChoice() {
+    let type = this.getFieldType();
+    return type === "combobox" || type === "listbox";
+  }
+  isListBox() {
+    return this.getFieldType() === "listbox";
+  }
+  isComboBox() {
+    return this.getFieldType() === "combobox";
+  }
+  getFieldFlags() {
+    return libmupdf._wasm_pdf_annot_field_flags(this.pointer);
+  }
+  isMultiline() {
+    return (this.getFieldFlags() & _PDFWidget.TX_FIELD_IS_MULTILINE) !== 0;
+  }
+  isPassword() {
+    return (this.getFieldFlags() & _PDFWidget.TX_FIELD_IS_PASSWORD) !== 0;
+  }
+  isComb() {
+    return (this.getFieldFlags() & _PDFWidget.TX_FIELD_IS_COMB) !== 0;
+  }
+  isReadOnly() {
+    return (this.getFieldFlags() & _PDFWidget.FIELD_IS_READ_ONLY) !== 0;
+  }
+  getLabel() {
+    return fromString(libmupdf._wasm_pdf_annot_field_label(this.pointer));
+  }
+  getName() {
+    return fromStringFree(libmupdf._wasm_pdf_load_field_name(this.pointer));
+  }
+  setName() {
+    throw new Error("widget field name is read-only");
+  }
+  getValue() {
+    return fromString(libmupdf._wasm_pdf_annot_field_value(this.pointer));
+  }
+  setTextValue(value) {
+    return libmupdf._wasm_pdf_set_annot_text_field_value(this.pointer, STRING(value));
+  }
+  getMaxLen() {
+    return libmupdf._wasm_pdf_annot_text_widget_max_len(this.pointer);
+  }
+  setChoiceValue(value) {
+    return libmupdf._wasm_pdf_set_annot_choice_field_value(this.pointer, STRING(value));
+  }
+  getOptions(isExport = false) {
+    let result = [];
+    let n = libmupdf._wasm_pdf_annot_choice_field_option_count(this.pointer);
+    for (let i = 0; i < n; ++i) {
+      result.push(fromString(libmupdf._wasm_pdf_annot_choice_field_option(this.pointer, isExport, i)));
+    }
+    return result;
+  }
+  toggle() {
+    return libmupdf._wasm_pdf_toggle_widget(this.pointer);
+  }
+};
+PDFWidget.WIDGET_TYPES = [
+  "widget",
+  // unknown
+  "button",
+  "checkbox",
+  "combobox",
+  "listbox",
+  "radiobutton",
+  "signature",
+  "text"
+];
+PDFWidget.FIELD_IS_READ_ONLY = 1;
+PDFWidget.FIELD_IS_REQUIRED = 1 << 1;
+PDFWidget.FIELD_IS_NO_EXPORT = 1 << 2;
+PDFWidget.TX_FIELD_IS_MULTILINE = 1 << 12;
+PDFWidget.TX_FIELD_IS_PASSWORD = 1 << 13;
+PDFWidget.TX_FIELD_IS_FILE_SELECT = 1 << 20;
+PDFWidget.TX_FIELD_IS_DO_NOT_SPELL_CHECK = 1 << 22;
+PDFWidget.TX_FIELD_IS_DO_NOT_SCROLL = 1 << 23;
+PDFWidget.TX_FIELD_IS_COMB = 1 << 24;
+PDFWidget.TX_FIELD_IS_RICH_TEXT = 1 << 25;
+PDFWidget.BTN_FIELD_IS_NO_TOGGLE_TO_OFF = 1 << 14;
+PDFWidget.BTN_FIELD_IS_RADIO = 1 << 15;
+PDFWidget.BTN_FIELD_IS_PUSHBUTTON = 1 << 16;
+PDFWidget.BTN_FIELD_IS_RADIOS_IN_UNISON = 1 << 25;
+PDFWidget.CH_FIELD_IS_COMBO = 1 << 17;
+PDFWidget.CH_FIELD_IS_EDIT = 1 << 18;
+PDFWidget.CH_FIELD_IS_SORT = 1 << 19;
+PDFWidget.CH_FIELD_IS_MULTI_SELECT = 1 << 21;
+PDFWidget.CH_FIELD_IS_DO_NOT_SPELL_CHECK = 1 << 22;
+PDFWidget.CH_FIELD_IS_COMMIT_ON_SEL_CHANGE = 1 << 25;
+var $libmupdf_stm_id = 0;
+var $libmupdf_stm_table = /* @__PURE__ */ new Map();
+globalThis.$libmupdf_stm_close = function(id) {
+  let handle = $libmupdf_stm_table.get(id);
+  if (handle) {
+    handle.close();
+    $libmupdf_stm_table.delete(id);
+    return;
+  }
+  throw new Error("invalid file handle");
+};
+globalThis.$libmupdf_stm_seek = function(id, pos, offset, whence) {
+  let handle = $libmupdf_stm_table.get(id);
+  if (handle) {
+    if (whence === 0)
+      return offset;
+    if (whence === 1)
+      return pos + offset;
+    if (whence === 2) {
+      let size = handle.fileSize();
+      if (size < 0)
+        return -1;
+      return size + offset;
+    }
+    throw new Error("invalid whence argument");
+  }
+  throw new Error("invalid file handle");
+};
+globalThis.$libmupdf_stm_read = function(id, pos, addr, size) {
+  let handle = $libmupdf_stm_table.get(id);
+  if (handle) {
+    return handle.read(libmupdf.HEAPU8, addr, size, pos);
+  }
+  throw new Error("invalid file handle");
+};
+var Stream = class extends Userdata {
+  constructor(handle) {
+    let id = $libmupdf_stm_id++;
+    $libmupdf_stm_table.set(id, handle);
+    super(libmupdf._wasm_new_stream(id));
+  }
+};
+Stream._drop = libmupdf._wasm_drop_stream;
+var $libmupdf_load_font_file_js;
+globalThis.$libmupdf_load_font_file = function(name, script, bold, italic) {
+  if ($libmupdf_load_font_file_js) {
+    var font = $libmupdf_load_font_file_js(fromString(name), fromString(script), bold, italic);
+    if (font) {
+      checkType(font, Font);
+      return font.pointer;
+    }
+  }
+  return 0;
+};
+var $libmupdf_device_id = 0;
+var $libmupdf_device_table = /* @__PURE__ */ new Map();
+var $libmupdf_path_id = 0;
+var $libmupdf_path_table = /* @__PURE__ */ new Map();
+var $libmupdf_text_id = 0;
+var $libmupdf_text_table = /* @__PURE__ */ new Map();
+globalThis.$libmupdf_path_walk = {
+  moveto(id, x, y) {
+    $libmupdf_path_table.get(id)?.moveTo?.(x, y);
+  },
+  lineto(id, x, y) {
+    $libmupdf_path_table.get(id)?.lineTo?.(x, y);
+  },
+  curveto(id, x1, y1, x2, y2, x3, y3) {
+    $libmupdf_path_table.get(id)?.curveTo?.(x1, y1, x2, y2, x3, y3);
+  },
+  closepath(id) {
+    $libmupdf_path_table.get(id)?.closePath?.();
+  }
+};
+var $libmupdf_text_font = null;
+globalThis.$libmupdf_text_walk = {
+  begin_span(id, font, trm, wmode, bidi, dir, lang) {
+    if (font !== $libmupdf_text_font?.pointer)
+      $libmupdf_text_font = new Font(font);
+    $libmupdf_text_table.get(id)?.beginSpan?.($libmupdf_text_font, fromMatrix(trm), wmode, bidi, dir, fromString(lang));
+  },
+  end_span(id) {
+    $libmupdf_text_table.get(id)?.endSpan?.();
+  },
+  show_glyph(id, font, trm, glyph, unicode, wmode, bidi) {
+    if (font !== $libmupdf_text_font?.pointer)
+      $libmupdf_text_font = new Font(font);
+    $libmupdf_text_table.get(id)?.showGlyph?.($libmupdf_text_font, fromMatrix(trm), glyph, unicode, wmode, bidi);
+  }
+};
+globalThis.$libmupdf_device = {
+  drop_device(id) {
+    $libmupdf_device_table.get(id)?.drop?.();
+    $libmupdf_device_table.delete(id);
+  },
+  close_device(id) {
+    $libmupdf_device_table.get(id)?.close?.();
+  },
+  fill_path(id, path, even_odd, ctm, colorspace, color_n, color_arr, alpha) {
+    $libmupdf_device_table.get(id)?.fillPath?.(new Path(libmupdf._wasm_keep_path(path)), !!even_odd, fromMatrix(ctm), new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), fromColorArray(color_n, color_arr), alpha);
+  },
+  clip_path(id, path, even_odd, ctm) {
+    $libmupdf_device_table.get(id)?.clipPath?.(new Path(libmupdf._wasm_keep_path(path)), !!even_odd, fromMatrix(ctm));
+  },
+  stroke_path(id, path, stroke, ctm, colorspace, color_n, color_arr, alpha) {
+    $libmupdf_device_table.get(id)?.strokePath?.(new Path(libmupdf._wasm_keep_path(path)), new StrokeState(libmupdf._wasm_keep_stroke_state(stroke)), fromMatrix(ctm), new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), fromColorArray(color_n, color_arr), alpha);
+  },
+  clip_stroke_path(id, path, stroke, ctm) {
+    $libmupdf_device_table.get(id)?.clipStrokePath?.(new Path(libmupdf._wasm_keep_path(path)), new StrokeState(libmupdf._wasm_keep_stroke_state(stroke)), fromMatrix(ctm));
+  },
+  fill_text(id, text, ctm, colorspace, color_n, color_arr, alpha) {
+    $libmupdf_device_table.get(id)?.fillText?.(new Text(libmupdf._wasm_keep_text(text)), fromMatrix(ctm), new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), fromColorArray(color_n, color_arr), alpha);
+  },
+  stroke_text(id, text, stroke, ctm, colorspace, color_n, color_arr, alpha) {
+    $libmupdf_device_table.get(id)?.strokeText?.(new Text(libmupdf._wasm_keep_text(text)), new StrokeState(libmupdf._wasm_keep_stroke_state(stroke)), fromMatrix(ctm), new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), fromColorArray(color_n, color_arr), alpha);
+  },
+  clip_text(id, text, ctm) {
+    $libmupdf_device_table.get(id)?.clipText?.(new Text(libmupdf._wasm_keep_text(text)), fromMatrix(ctm));
+  },
+  clip_stroke_text(id, text, stroke, ctm) {
+    $libmupdf_device_table.get(id)?.clipStrokeText?.(new Text(libmupdf._wasm_keep_text(text)), new StrokeState(libmupdf._wasm_keep_stroke_state(stroke)), fromMatrix(ctm));
+  },
+  ignore_text(id, text, ctm) {
+    $libmupdf_device_table.get(id)?.ignoreText?.(new Text(libmupdf._wasm_keep_text(text)), fromMatrix(ctm));
+  },
+  fill_shade(id, shade, ctm, alpha) {
+    $libmupdf_device_table.get(id)?.fillShade?.(new Shade(shade), fromMatrix(ctm), alpha);
+  },
+  fill_image(id, image, ctm, alpha) {
+    $libmupdf_device_table.get(id)?.fillImage?.(new Image(image), fromMatrix(ctm), alpha);
+  },
+  fill_image_mask(id, image, ctm, colorspace, color_n, color_arr, alpha) {
+    $libmupdf_device_table.get(id)?.fillImageMask?.(new Image(image), fromMatrix(ctm), new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), fromColorArray(color_n, color_arr), alpha);
+  },
+  clip_image_mask(id, image, ctm) {
+    $libmupdf_device_table.get(id)?.clipImageMask?.(new Image(image), fromMatrix(ctm));
+  },
+  pop_clip(id) {
+    $libmupdf_device_table.get(id)?.popClip?.();
+  },
+  begin_mask(id, bbox, luminosity, colorspace, color_n, color_arr) {
+    $libmupdf_device_table.get(id)?.beginMask?.(fromRect(bbox), !!luminosity, new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), fromColorArray(color_n, color_arr));
+  },
+  begin_group(id, bbox, colorspace, isolated, knockout, blendmode, alpha) {
+    $libmupdf_device_table.get(id)?.beginGroup?.(fromRect(bbox), new ColorSpace(libmupdf._wasm_keep_colorspace(colorspace)), !!isolated, !!knockout, Device.BLEND_MODES[blendmode], alpha);
+  },
+  begin_tile(id, area, view, xstep, ystep, ctm, tile_id, doc_id) {
+    return $libmupdf_device_table.get(id)?.beginTile?.(fromRect(area), fromRect(view), xstep, ystep, fromMatrix(ctm), tile_id, doc_id) || 0;
+  },
+  begin_layer(id, name) {
+    $libmupdf_device_table.get(id)?.beginLayer?.(fromString(name));
+  },
+  end_mask(id) {
+    $libmupdf_device_table.get(id)?.endMask?.();
+  },
+  end_group(id) {
+    $libmupdf_device_table.get(id)?.endGroup?.();
+  },
+  end_tile(id) {
+    $libmupdf_device_table.get(id)?.endTile?.();
+  },
+  end_layer(id) {
+    $libmupdf_device_table.get(id)?.endLayer?.();
+  }
+};
+
+// src/app.js
+var $ = (id) => document.getElementById(id);
+var els = {
+  open: $("open"),
+  save: $("save"),
+  file: $("file"),
+  prev: $("prev"),
+  next: $("next"),
+  pageLabel: $("page-label"),
+  status: $("status"),
+  stageWrap: $("stage-wrap"),
+  stage: $("stage"),
+  img: $("page-img"),
+  overlay: $("overlay"),
+  empty: $("empty"),
+  count: $("count")
+};
+var doc = null;
+var originalBytes = null;
+var originalName = "";
+var originalHandle = null;
+var pageIndex = 0;
+var redactions = /* @__PURE__ */ new Map();
+var scale = 1;
+var bounds = [0, 0, 0, 0];
+var selected = -1;
+var imageUrl = null;
+var busy = false;
+function setStatus(text) {
+  els.status.textContent = text || "";
+}
+var tick = () => new Promise((r) => setTimeout(r, 0));
+function totalRects() {
+  let n = 0;
+  for (const v of redactions.values()) n += v.length;
+  return n;
+}
+function openBytes(bytes) {
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
+  if (!head.includes("%PDF-")) throw new Error("not-pdf");
+  const d = Document.openDocument(bytes, "application/pdf");
+  const pdf = d.asPDF();
+  if (!pdf) {
+    d.destroy();
+    throw new Error("not-pdf");
+  }
+  if (pdf.needsPassword()) {
+    pdf.destroy();
+    throw new Error("password");
+  }
+  if (pdf.countPages() < 1) {
+    pdf.destroy();
+    throw new Error("not-pdf");
+  }
+  return pdf;
+}
+async function loadFile(file, handle = null) {
+  if (!file || busy) return;
+  busy = true;
+  setStatus("読み込み中…");
+  await tick();
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let d;
+    try {
+      d = openBytes(bytes);
+    } catch (e) {
+      if (e && e.message === "password") {
+        alert("この PDF はパスワードで保護されています。\nパスワードを解除してから開き直してください。");
+      } else {
+        alert("PDF を開けませんでした。\nファイルが破損しているか、PDF 形式ではない可能性があります。\n元のファイルを確認してください。");
+      }
+      return;
+    }
+    if (doc) doc.destroy();
+    doc = d;
+    originalBytes = bytes;
+    originalName = file.name || "document.pdf";
+    originalHandle = handle;
+    pageIndex = 0;
+    redactions = /* @__PURE__ */ new Map();
+    selected = -1;
+    document.title = "PDF黒塗りツール - " + originalName;
+    drawPage();
+  } finally {
+    busy = false;
+    setStatus("");
+  }
+}
+function drawPage() {
+  selected = -1;
+  if (!doc) {
+    els.empty.style.display = "";
+    els.stage.style.display = "none";
+    els.pageLabel.textContent = "PDFを開いてください";
+    els.count.textContent = "";
+    return;
+  }
+  const page = doc.loadPage(pageIndex);
+  try {
+    bounds = page.getBounds();
+    const pw = bounds[2] - bounds[0], ph = bounds[3] - bounds[1];
+    const cw = Math.max(els.stageWrap.clientWidth - 16, 100);
+    const ch = Math.max(els.stageWrap.clientHeight - 16, 100);
+    scale = Math.min(cw / pw, ch / ph);
+    const rs = scale * Math.min(window.devicePixelRatio || 1, 2);
+    const pix = page.toPixmap(
+      Matrix.scale(rs, rs),
+      ColorSpace.DeviceRGB,
+      false
+    );
+    const png = pix.asPNG().slice();
+    pix.destroy();
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = URL.createObjectURL(new Blob([png], { type: "image/png" }));
+    els.img.src = imageUrl;
+    els.stage.style.width = pw * scale + "px";
+    els.stage.style.height = ph * scale + "px";
+  } finally {
+    page.destroy();
+  }
+  els.empty.style.display = "none";
+  els.stage.style.display = "";
+  els.pageLabel.textContent = `${pageIndex + 1} / ${doc.countPages()} ページ`;
+  drawRects();
+}
+function drawRects() {
+  els.overlay.textContent = "";
+  const rects = redactions.get(pageIndex) || [];
+  rects.forEach((r, i) => {
+    const d = document.createElement("div");
+    d.className = "rect" + (i === selected ? " selected" : "");
+    d.style.left = (r[0] - bounds[0]) * scale + "px";
+    d.style.top = (r[1] - bounds[1]) * scale + "px";
+    d.style.width = (r[2] - r[0]) * scale + "px";
+    d.style.height = (r[3] - r[1]) * scale + "px";
+    els.overlay.appendChild(d);
+  });
+  const n = totalRects();
+  els.count.textContent = n ? `黒塗り ${n} か所` : "";
+}
+function prevPage() {
+  if (doc && pageIndex > 0) {
+    pageIndex--;
+    drawPage();
+  }
+}
+function nextPage() {
+  if (doc && pageIndex < doc.countPages() - 1) {
+    pageIndex++;
+    drawPage();
+  }
+}
+var drag = null;
+var lastClick = null;
+function stagePos(e) {
+  const r = els.stage.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+function rectAt(x, y) {
+  const rects = redactions.get(pageIndex) || [];
+  for (let i = rects.length - 1; i >= 0; i--) {
+    const r = rects[i];
+    const px = bounds[0] + x / scale, py = bounds[1] + y / scale;
+    if (px >= r[0] - 2 / scale && px <= r[2] + 2 / scale && py >= r[1] - 2 / scale && py <= r[3] + 2 / scale) return i;
+  }
+  return -1;
+}
+function deleteRect(i) {
+  const rects = redactions.get(pageIndex) || [];
+  if (i < 0 || i >= rects.length) return;
+  rects.splice(i, 1);
+  if (!rects.length) redactions.delete(pageIndex);
+  selected = -1;
+  drawRects();
+}
+els.stage.addEventListener("pointerdown", (e) => {
+  if (!doc || e.button !== 0) return;
+  const [x, y] = stagePos(e);
+  drag = { x, y, moved: false, draft: null };
+  els.stage.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+els.stage.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const [x, y] = stagePos(e);
+  if (Math.abs(x - drag.x) > 3 || Math.abs(y - drag.y) > 3) drag.moved = true;
+  if (!drag.moved) return;
+  if (!drag.draft) {
+    drag.draft = document.createElement("div");
+    drag.draft.className = "draft";
+    els.overlay.appendChild(drag.draft);
+  }
+  const d = drag.draft;
+  d.style.left = Math.min(drag.x, x) + "px";
+  d.style.top = Math.min(drag.y, y) + "px";
+  d.style.width = Math.abs(x - drag.x) + "px";
+  d.style.height = Math.abs(y - drag.y) + "px";
+});
+els.stage.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const [x, y] = stagePos(e);
+  const d = drag;
+  drag = null;
+  if (d.draft) d.draft.remove();
+  if (!d.moved) {
+    const now = performance.now();
+    if (lastClick && now - lastClick.t < 400 && Math.abs(x - lastClick.x) < 6 && Math.abs(y - lastClick.y) < 6) {
+      lastClick = null;
+      deleteRect(rectAt(x, y));
+      return;
+    }
+    lastClick = { t: now, x, y };
+    selected = rectAt(x, y);
+    drawRects();
+    return;
+  }
+  lastClick = null;
+  let x0 = Math.min(d.x, x), x1 = Math.max(d.x, x);
+  let y0 = Math.min(d.y, y), y1 = Math.max(d.y, y);
+  if (x1 - x0 < 3 || y1 - y0 < 3) return;
+  const r = [
+    Math.max(bounds[0] + x0 / scale, bounds[0]),
+    Math.max(bounds[1] + y0 / scale, bounds[1]),
+    Math.min(bounds[0] + x1 / scale, bounds[2]),
+    Math.min(bounds[1] + y1 / scale, bounds[3])
+  ];
+  if (r[2] <= r[0] || r[3] <= r[1]) return;
+  if (!redactions.has(pageIndex)) redactions.set(pageIndex, []);
+  redactions.get(pageIndex).push(r);
+  selected = redactions.get(pageIndex).length - 1;
+  drawRects();
+});
+els.stage.addEventListener("dblclick", (e) => {
+  if (!doc) return;
+  const [x, y] = stagePos(e);
+  deleteRect(rectAt(x, y));
+});
+function resolveObj(obj) {
+  return obj && !obj.isNull() ? obj.resolve() : null;
+}
+function nameOf(obj) {
+  const r = resolveObj(obj);
+  return r && r.isName() ? r.asName() : "";
+}
+function isJavaScriptAction(obj) {
+  const r = resolveObj(obj);
+  return !!(r && r.isDictionary() && nameOf(r.get("S")) === "JavaScript");
+}
+var ANNOT_SUBTYPES = /* @__PURE__ */ new Set([
+  "Text",
+  "Link",
+  "FreeText",
+  "Line",
+  "Square",
+  "Circle",
+  "Polygon",
+  "PolyLine",
+  "Highlight",
+  "Underline",
+  "Squiggly",
+  "StrikeOut",
+  "Stamp",
+  "Caret",
+  "Ink",
+  "Popup",
+  "FileAttachment",
+  "Sound",
+  "Movie",
+  "RichMedia",
+  "Widget",
+  "Screen",
+  "PrinterMark",
+  "TrapNet",
+  "Watermark",
+  "3D",
+  "Projection",
+  "Redact"
+]);
+var DROP_ANNOTS = /* @__PURE__ */ new Set([
+  "FileAttachment",
+  "Sound",
+  "Movie",
+  "RichMedia",
+  "Screen",
+  "3D"
+]);
+function scrubDict(d) {
+  for (const k of [
+    "Metadata",
+    "PieceInfo",
+    "Thumb",
+    "AF",
+    "AA",
+    "LastModified",
+    "XFA",
+    "TU",
+    "SpiderInfo",
+    "Legal"
+  ])
+    d.delete(k);
+  for (const k of ["A", "Next", "OpenAction"])
+    if (isJavaScriptAction(d.get(k))) d.delete(k);
+  const type = nameOf(d.get("Type")), subtype = nameOf(d.get("Subtype"));
+  if (type === "Annot" || ANNOT_SUBTYPES.has(subtype)) {
+    for (const k of [
+      "Contents",
+      "RC",
+      "T",
+      "M",
+      "CreationDate",
+      "Subj",
+      "NM",
+      "IRT",
+      "Popup",
+      "FS",
+      "Sound",
+      "Movie"
+    ])
+      d.delete(k);
+  }
+  if (type === "Filespec") d.delete("EF");
+  if (type === "Page") d.delete("ID");
+  if (nameOf(d.get("FT")) === "Sig") d.delete("V");
+  if (type === "Sig")
+    for (const k of [
+      "Contents",
+      "Cert",
+      "Name",
+      "M",
+      "Reason",
+      "Location",
+      "ContactInfo",
+      "ByteRange"
+    ]) d.delete(k);
+}
+function scrubWalk(obj, depth = 0) {
+  if (!obj || obj.isNull() || obj.isIndirect() || depth > 30) return;
+  if (obj.isDictionary()) {
+    scrubDict(obj);
+    const vals = [];
+    obj.forEach((v) => vals.push(v));
+    for (const v of vals) scrubWalk(v, depth + 1);
+  } else if (obj.isArray()) {
+    for (let i = 0; i < obj.length; i++) scrubWalk(obj.get(i), depth + 1);
+  }
+}
+function scrubMetadata(out) {
+  const trailer = out.getTrailer();
+  trailer.delete("Info");
+  trailer.delete("ID");
+  const root = resolveObj(trailer.get("Root"));
+  if (root && root.isDictionary()) {
+    for (const k of [
+      "Info",
+      "Metadata",
+      "PieceInfo",
+      "OpenAction",
+      "AA",
+      "StructTreeRoot",
+      "MarkInfo",
+      "Legal",
+      "SpiderInfo",
+      "Collection",
+      "DSS",
+      "Perms",
+      "AF",
+      "Threads",
+      "Requirements",
+      "NeedsRendering"
+    ])
+      root.delete(k);
+    const names = resolveObj(root.get("Names"));
+    if (names && names.isDictionary())
+      for (const k of [
+        "JavaScript",
+        "EmbeddedFiles",
+        "AlternatePresentations",
+        "Renditions",
+        "IDS",
+        "URLS",
+        "Templates"
+      ])
+        names.delete(k);
+    const form = resolveObj(root.get("AcroForm"));
+    if (form && form.isDictionary()) {
+      form.delete("XFA");
+      form.delete("SigFlags");
+    }
+  }
+  for (let i = 0; i < out.countPages(); i++) {
+    const page = resolveObj(out.findPage(i));
+    const annots = page && resolveObj(page.get("Annots"));
+    if (!annots || !annots.isArray()) continue;
+    for (let j = annots.length - 1; j >= 0; j--) {
+      const a = resolveObj(annots.get(j));
+      if (a && a.isDictionary() && DROP_ANNOTS.has(nameOf(a.get("Subtype"))))
+        annots.delete(j);
+    }
+  }
+  for (let i = 1; i < out.countObjects(); i++) {
+    const obj = resolveObj(out.newIndirect(i));
+    if (!obj || obj.isNull()) continue;
+    if (obj.isDictionary()) {
+      scrubDict(obj);
+      const vals = [];
+      obj.forEach((v) => vals.push(v));
+      for (const v of vals) scrubWalk(v);
+    } else if (obj.isArray()) {
+      for (let j = 0; j < obj.length; j++) scrubWalk(obj.get(j));
+    }
+  }
+}
+function makeRedactedBytes() {
+  const out = openBytes(originalBytes);
+  try {
+    for (const [idx, rects] of redactions) {
+      if (!rects.length) continue;
+      const page = out.loadPage(idx);
+      try {
+        for (const r of rects) {
+          const a = page.createAnnotation("Redact");
+          a.setRect(r);
+          a.update();
+          a.destroy();
+        }
+        page.applyRedactions(
+          true,
+          PDFPage.REDACT_IMAGE_PIXELS,
+          PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED,
+          PDFPage.REDACT_TEXT_REMOVE
+        );
+      } finally {
+        page.destroy();
+      }
+    }
+    scrubMetadata(out);
+    const buf = out.saveToBuffer("garbage=4,compress");
+    const bytes = buf.asUint8Array().slice();
+    buf.destroy();
+    return bytes;
+  } finally {
+    out.destroy();
+  }
+}
+async function save() {
+  if (busy) return;
+  if (!doc) {
+    alert("先に PDF を開いてください。");
+    return;
+  }
+  if (!totalRects() && !confirm("黒塗り範囲が指定されていません。\nこのまま黒塗りなしの PDF を保存しますか？")) return;
+  const base = originalName.replace(/\.pdf$/i, "");
+  let name = base + "_黒塗り.pdf";
+  if (!confirm(`黒塗りを適用した PDF を保存しますか？
+
+${name}
+（元のファイルとは別の名前で保存してください。メタデータも削除されます）`)) return;
+  busy = true;
+  setStatus("黒塗りを適用中…");
+  await tick();
+  try {
+    const bytes = makeRedactedBytes();
+    let handle = null;
+    if (window.showSaveFilePicker) {
+      try {
+        const opts = {
+          suggestedName: name,
+          types: [{
+            description: "PDFファイル",
+            accept: { "application/pdf": [".pdf"] }
+          }]
+        };
+        if (originalHandle) opts.startIn = originalHandle;
+        handle = await window.showSaveFilePicker(opts);
+        name = handle.name;
+      } catch (e) {
+        if (e && e.name === "AbortError") {
+          setStatus("");
+          return;
+        }
+        handle = null;
+      }
+    }
+    if (handle && originalHandle && handle.isSameEntry && await handle.isSameEntry(originalHandle)) {
+      const w = await handle.createWritable();
+      await w.write(originalBytes);
+      await w.close();
+      alert("元のファイルには上書きできません。\n元の内容はそのまま戻しました。別の名前で保存してください。");
+      setStatus("");
+      return;
+    }
+    setStatus("保存中…");
+    await tick();
+    if (handle) {
+      const w = await handle.createWritable();
+      await w.write(bytes);
+      await w.close();
+    } else {
+      const url = URL.createObjectURL(
+        new Blob([bytes], { type: "application/pdf" })
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1e4);
+    }
+    setStatus("保存しました: " + name);
+  } catch (e) {
+    alert("黒塗り処理に失敗しました: " + (e && e.message ? e.message : e));
+    setStatus("");
+  } finally {
+    busy = false;
+  }
+}
+async function pickPdf() {
+  if (window.showOpenFilePicker) {
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        multiple: false,
+        types: [{
+          description: "PDFファイル",
+          accept: { "application/pdf": [".pdf"] }
+        }]
+      });
+      if (handle) await loadFile(await handle.getFile(), handle);
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
+  }
+  els.file.click();
+}
+els.open.addEventListener("click", pickPdf);
+els.file.addEventListener("change", () => {
+  loadFile(els.file.files[0]);
+  els.file.value = "";
+});
+els.save.addEventListener("click", save);
+els.prev.addEventListener("click", prevPage);
+els.next.addEventListener("click", nextPage);
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
+    e.preventDefault();
+    pickPdf();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    save();
+  } else if (e.key === "Delete" || e.key === "Backspace") {
+    if (doc && selected >= 0) {
+      e.preventDefault();
+      deleteRect(selected);
+    }
+  } else if (e.key === "ArrowLeft") prevPage();
+  else if (e.key === "ArrowRight") nextPage();
+});
+for (const t of ["dragenter", "dragover"]) {
+  document.addEventListener(t, (e) => {
+    e.preventDefault();
+    document.body.classList.add("dropping");
+  });
+}
+document.addEventListener("dragleave", (e) => {
+  if (!e.relatedTarget) document.body.classList.remove("dropping");
+});
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  document.body.classList.remove("dropping");
+  const item = [...e.dataTransfer.items || []].find((i) => i.kind === "file");
+  const file = e.dataTransfer.files[0];
+  const handlePromise = item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
+  handlePromise.then(async (handle) => {
+    if (handle && handle.kind === "file") {
+      try {
+        await loadFile(await handle.getFile(), handle);
+        return;
+      } catch (err) {
+      }
+    }
+    loadFile(file);
+  });
+});
+var resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (doc && !drag) drawPage();
+  }, 150);
+});
+drawPage();
+setStatus("");
+window.__redactTest = {
+  loadFile,
+  save,
+  drawPage,
+  pickPdf,
+  hasOriginalHandle: () => !!originalHandle,
+  state: () => ({
+    loaded: !!doc,
+    pageIndex,
+    pages: doc ? doc.countPages() : 0,
+    rects: [...redactions].map(([k, v]) => [k, v.map((r) => [...r])]),
+    scale,
+    bounds: [...bounds]
+  }),
+  setRects: (entries) => {
+    redactions = new Map(entries.map(([k, v]) => [k, v.map((r) => [...r])]));
+    drawRects();
+  },
+  goto: (i) => {
+    pageIndex = i;
+    drawPage();
+  }
+};
+
+</script>
+</body>
+</html>
